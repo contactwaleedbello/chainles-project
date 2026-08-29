@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Chainless — a minimal daily habit streak tracker. Add habits, mark them done, and watch your streaks grow." />
+  <title>Chainless — Habit Streak Tracker</title>
+  <link rel="stylesheet" href="style.css" />
+
+  <!-- Google Fonts: Inter for a clean, modern feel -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+  <!-- ===== Header ===== -->
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="logo">
+        <span class="logo-icon">🔗</span>
+        <h1>Chainless</h1>
+      </div>
+      <p class="tagline">Don't break the chain.</p>
+    </div>
+  </header>
+
+  <!-- ===== Main Content ===== -->
+  <main class="app-main">
+
+    <!-- Add Habit Form -->
+    <section class="add-habit-section" aria-label="Add a new habit">
+      <form id="add-habit-form" class="add-habit-form" autocomplete="off">
+        <input
+          type="text"
+          id="habit-input"
+          class="habit-input"
+          placeholder="e.g. Meditate for 10 minutes"
+          maxlength="80"
+          required
+          aria-label="New habit name"
+        />
+        <button type="submit" id="add-habit-btn" class="btn-add" aria-label="Add habit">
+          <span class="btn-add-icon">+</span>
+          <span class="btn-add-text">Add Habit</span>
+        </button>
+      </form>
+    </section>
+
+    <!-- Habit List -->
+    <section class="habits-section" aria-label="Your habits">
+      <div id="habits-list" class="habits-list">
+        <!-- Habits will be rendered here by JS -->
+      </div>
+
+      <!-- Empty State -->
+      <div id="empty-state" class="empty-state">
+        <div class="empty-icon">✨</div>
+        <p class="empty-title">No habits yet</p>
+        <p class="empty-subtitle">Add your first habit above and start building streaks.</p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- ===== Footer ===== -->
+  <footer class="app-footer">
+    <p>Built with focus. No frameworks, no fuss.</p>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
