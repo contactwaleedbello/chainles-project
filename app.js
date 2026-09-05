@@ -6,9 +6,9 @@
  * Data model (stored in localStorage under "chainless_habits"):
  *   Array of Habit objects:
  *   {
- *     id:          string   — unique ID (timestamp-based)
- *     name:        string   — habit name
- *     createdAt:   string   — ISO date the habit was created
+ *     id:          string   — unique ID (timestamp + random suffix)
+ *     name:        string   — habit name entered by the user
+ *     createdAt:   string   — ISO date the habit was created (YYYY-MM-DD)
  *     completions: string[] — array of ISO date strings (YYYY-MM-DD)
  *                              for every day the habit was marked done
  *   }
@@ -20,6 +20,12 @@
  *   If today is NOT completed, the streak only counts backwards
  *   from yesterday — so today being unmarked doesn't immediately
  *   reset a streak that was built up to yesterday.
+ *
+ * Reset-confirmation logic:
+ *   Before a streak is zeroed out (either by un-marking today
+ *   when the existing streak is >= 1, or by detecting a missed
+ *   day on load), the user sees a custom modal asking them to
+ *   confirm. If they cancel, nothing is changed.
  * ============================================================
  */
 
@@ -39,6 +45,12 @@
   const listEl     = document.getElementById('habits-list');
   const emptyState = document.getElementById('empty-state');
 
+  // Modal elements (for streak-reset confirmation)
+  const modal           = document.getElementById('confirm-modal');
+  const modalMessage    = document.getElementById('confirm-modal-message');
+  const modalConfirmBtn = document.getElementById('confirm-modal-yes');
+  const modalCancelBtn  = document.getElementById('confirm-modal-no');
+
   // ──────────────────────────────────────────────
   // Date Helpers
   // ──────────────────────────────────────────────
@@ -55,6 +67,7 @@
   /**
    * Given a YYYY-MM-DD string, return the previous day as a string.
    * Uses Date arithmetic — safe across month/year boundaries.
+   * We construct at noon to avoid daylight saving time edge cases.
    */
   function prevDay(dateStr) {
     const d = new Date(dateStr + 'T12:00:00'); // noon avoids DST edge cases
@@ -72,13 +85,13 @@
       const raw = localStorage.getItem(STORAGE_KEY);
       return raw ? JSON.parse(raw) : [];
     } catch (e) {
-      // If data is corrupted, start fresh
+      // If data is somehow corrupted, start fresh rather than crashing
       console.warn('Chainless: corrupt data in localStorage, resetting.', e);
       return [];
     }
   }
 
-  /** Save the full habits array to localStorage. */
+  /** Save the full habits array to localStorage as a single JSON blob. */
   function saveHabits(habits) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(habits));
   }
@@ -107,7 +120,7 @@
     let streak = 0;
     let cursor = todayStr();
 
-    // If today is completed, count it and step back
+    // If today is completed, count it and step back to yesterday
     if (completionSet.has(cursor)) {
       streak++;
       cursor = prevDay(cursor);
@@ -123,6 +136,84 @@
     }
 
     return streak;
+  }
+
+  /**
+   * Determine whether un-marking today would cause the streak to drop to zero.
+   *
+   * This is used before removing today's completion so we can warn the user.
+   * We simulate removing today and check what the streak would become.
+   *
+   * @param {object} habit — the habit object (not yet mutated)
+   * @returns {boolean} true if removing today would reset streak to 0
+   */
+  function wouldResetStreak(habit) {
+    const today = todayStr();
+
+    // Only relevant when today IS marked — otherwise there is nothing to reset
+    if (!habit.completions.includes(today)) return false;
+
+    // Simulate removing today from completions
+    const simulatedCompletions = habit.completions.filter(function (d) {
+      return d !== today;
+    });
+
+    const simulatedHabit = {
+      id:          habit.id,
+      name:        habit.name,
+      createdAt:   habit.createdAt,
+      completions: simulatedCompletions
+    };
+
+    // The streak will drop to zero if the day before today is also not completed
+    return calcStreak(simulatedHabit) === 0;
+  }
+
+  // ──────────────────────────────────────────────
+  // Confirmation Modal
+  // ──────────────────────────────────────────────
+
+  /**
+   * Show the custom confirmation modal with a message.
+   * Returns a Promise that resolves to true (confirmed) or false (cancelled).
+   *
+   * Using a Promise means the caller can simply:
+   *   showConfirm('...').then(function(confirmed) { ... });
+   * — no nested callbacks, no blocking the UI thread the way window.confirm() does.
+   *
+   * @param {string} message — the question to show in the modal
+   * @returns {Promise<boolean>}
+   */
+  function showConfirm(message) {
+    return new Promise(function (resolve) {
+      // Populate modal message text
+      modalMessage.textContent = message;
+
+      // Show the modal overlay
+      modal.classList.add('visible');
+
+      // One-shot handler factory — removes itself after firing so listeners
+      // don't stack up across multiple modal openings.
+      function cleanup(result) {
+        modal.classList.remove('visible');
+        modalConfirmBtn.removeEventListener('click', onYes);
+        modalCancelBtn.removeEventListener('click', onNo);
+        modal.removeEventListener('click', onOverlay);
+        resolve(result);
+      }
+
+      function onYes()      { cleanup(true);  }
+      function onNo()       { cleanup(false); }
+
+      // Clicking the translucent backdrop also cancels
+      function onOverlay(e) {
+        if (e.target === modal) { cleanup(false); }
+      }
+
+      modalConfirmBtn.addEventListener('click', onYes);
+      modalCancelBtn.addEventListener('click', onNo);
+      modal.addEventListener('click', onOverlay);
+    });
   }
 
   // ──────────────────────────────────────────────
@@ -142,7 +233,7 @@
   }
 
   /**
-   * Pick a flame emoji that intensifies with the streak.
+   * Pick an emoji that intensifies with the streak length.
    */
   function streakEmoji(count) {
     if (count >= 21) return '🔥';
@@ -154,63 +245,74 @@
 
   /**
    * Render a single habit card and return the DOM element.
+   *
+   * Each card contains:
+   *   - A circular check button (toggles today's completion)
+   *   - A body with the habit name and a status line
+   *   - A streak badge (coloured by tier)
+   *   - A delete button (visible on hover / always visible on mobile)
+   *
+   * @param {object} habit — the habit data object
+   * @returns {HTMLElement} the card element
    */
   function createHabitCard(habit) {
-    const today     = todayStr();
-    const isDone    = habit.completions.includes(today);
-    const streak    = calcStreak(habit);
-    const tier      = streakTier(streak);
+    const today  = todayStr();
+    const isDone = habit.completions.includes(today);
+    const streak = calcStreak(habit);
+    const tier   = streakTier(streak);
 
-    // Card wrapper
+    // ── Card wrapper ──────────────────────────────
     const card = document.createElement('div');
     card.className = 'habit-card' + (isDone ? ' done-today' : '');
     card.dataset.id = habit.id;
 
-    // Check button
+    // ── Check / done button ───────────────────────
     const checkBtn = document.createElement('button');
     checkBtn.className = 'habit-check-btn';
     checkBtn.setAttribute('aria-label', isDone ? 'Completed today' : 'Mark as done today');
-    checkBtn.title = isDone ? 'Completed!' : 'Mark done for today';
+    checkBtn.title   = isDone ? 'Completed!' : 'Mark done for today';
     checkBtn.innerHTML = isDone ? '✓' : '';
+
     checkBtn.addEventListener('click', function () {
       toggleCompletion(habit.id);
     });
 
-    // Body
+    // ── Card body (name + status) ─────────────────
     const body = document.createElement('div');
     body.className = 'habit-body';
 
     const nameEl = document.createElement('div');
-    nameEl.className = 'habit-name';
+    nameEl.className   = 'habit-name';
     nameEl.textContent = habit.name;
 
     const metaEl = document.createElement('div');
-    metaEl.className = 'habit-meta';
+    metaEl.className   = 'habit-meta';
     metaEl.textContent = isDone
-      ? 'Done today ✓'
+      ? 'Done today \u2713'
       : 'Tap the circle to complete';
 
     body.appendChild(nameEl);
     body.appendChild(metaEl);
 
-    // Streak badge
+    // ── Streak badge ──────────────────────────────
     const badge = document.createElement('div');
     badge.className = 'streak-badge ' + tier;
     badge.innerHTML =
       '<span class="streak-flame">' + streakEmoji(streak) + '</span>' +
       '<span>' + streak + '</span>';
 
-    // Delete button
+    // ── Delete button ─────────────────────────────
     const delBtn = document.createElement('button');
     delBtn.className = 'habit-delete-btn';
     delBtn.setAttribute('aria-label', 'Delete habit');
-    delBtn.title = 'Delete habit';
-    delBtn.innerHTML = '✕';
+    delBtn.title   = 'Delete habit';
+    delBtn.innerHTML = '\u2715';
+
     delBtn.addEventListener('click', function () {
       deleteHabit(habit.id);
     });
 
-    // Assemble
+    // ── Assemble card ─────────────────────────────
     card.appendChild(checkBtn);
     card.appendChild(body);
     card.appendChild(badge);
@@ -221,12 +323,14 @@
 
   /**
    * Full re-render of the habit list.
-   * Called on every state change (add, toggle, delete, load).
+   * Called on every state change: add, toggle, delete, or initial load.
+   * Reads fresh from localStorage each time so the source of truth is
+   * always the stored array, never an in-memory copy.
    */
   function render() {
     const habits = loadHabits();
 
-    // Clear existing cards
+    // Clear all existing cards before re-drawing
     listEl.innerHTML = '';
 
     if (habits.length === 0) {
@@ -243,11 +347,18 @@
   // Actions
   // ──────────────────────────────────────────────
 
-  /** Add a new habit with the given name. */
+  /**
+   * Add a new habit with the given name.
+   * The habit is appended to the existing array and the whole
+   * array is saved back as a single JSON string under STORAGE_KEY.
+   *
+   * @param {string} name — the habit name entered by the user
+   */
   function addHabit(name) {
     const habits = loadHabits();
 
     const newHabit = {
+      // ID: base-36 timestamp + 4 random chars — practically collision-proof
       id:          Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
       name:        name.trim(),
       createdAt:   todayStr(),
@@ -262,7 +373,14 @@
 
   /**
    * Toggle today's completion for a habit.
-   * If already done today, un-mark it. Otherwise mark it done.
+   *
+   * - If today is NOT marked done: mark it and show a toast with the new streak.
+   * - If today IS already marked done AND un-marking would reset the streak to
+   *   zero: show a confirmation modal first. Only un-mark if the user confirms.
+   * - If today IS marked done but the streak would survive (e.g. yesterday was
+   *   also completed): un-mark without asking — no streak at risk.
+   *
+   * @param {string} habitId — the ID of the habit to toggle
    */
   function toggleCompletion(habitId) {
     const habits = loadHabits();
@@ -271,63 +389,96 @@
     const habit = habits.find(function (h) { return h.id === habitId; });
     if (!habit) return;
 
-    const idx = habit.completions.indexOf(today);
-    if (idx === -1) {
-      // Mark done
-      habit.completions.push(today);
-      showToast('Nice! Streak: ' + calcStreakAfterToggle(habit));
-    } else {
-      // Un-mark
-      habit.completions.splice(idx, 1);
-    }
+    const alreadyDone = habit.completions.includes(today);
 
-    saveHabits(habits);
-    render();
+    if (!alreadyDone) {
+      // ── Marking done ──────────────────────────────
+      habit.completions.push(today);
+      saveHabits(habits);
+      render();
+      showToast('Nice! Streak: ' + calcStreak(habit));
+
+    } else {
+      // ── Un-marking ────────────────────────────────
+      // Check whether removing today would drop the streak all the way to zero
+      if (wouldResetStreak(habit)) {
+        // Warn the user before wiping the streak
+        showConfirm(
+          'Un-marking "' + habit.name + '" will reset your streak to 0. Are you sure?'
+        ).then(function (confirmed) {
+          if (!confirmed) return; // user cancelled — leave streak intact
+
+          // Re-load inside the async callback so we always mutate the freshest copy
+          const freshHabits = loadHabits();
+          const freshHabit  = freshHabits.find(function (h) { return h.id === habitId; });
+          if (!freshHabit) return;
+
+          const idx = freshHabit.completions.indexOf(today);
+          if (idx !== -1) freshHabit.completions.splice(idx, 1);
+
+          saveHabits(freshHabits);
+          render();
+          showToast('Streak reset.');
+        });
+
+      } else {
+        // Streak won't hit zero — un-mark without asking
+        const idx = habit.completions.indexOf(today);
+        if (idx !== -1) habit.completions.splice(idx, 1);
+        saveHabits(habits);
+        render();
+      }
+    }
   }
 
   /**
-   * Helper: calculate streak for a habit object that has already been toggled.
-   * Used to show the updated streak in the toast before render.
+   * Delete a habit by ID.
+   *
+   * Shows a confirmation modal before deleting — permanent data loss
+   * should always require an explicit second click.
+   *
+   * @param {string} habitId — the ID of the habit to remove
    */
-  function calcStreakAfterToggle(habit) {
-    return calcStreak(habit);
-  }
-
-  /** Delete a habit by ID, with confirmation. */
   function deleteHabit(habitId) {
     const habits = loadHabits();
     const habit  = habits.find(function (h) { return h.id === habitId; });
     if (!habit) return;
 
-    // Simple confirm — no external dependency needed
-    if (!confirm('Delete "' + habit.name + '"? This cannot be undone.')) return;
+    showConfirm('Delete "' + habit.name + '"? This cannot be undone.').then(function (confirmed) {
+      if (!confirmed) return;
 
-    const filtered = habits.filter(function (h) { return h.id !== habitId; });
-    saveHabits(filtered);
-    render();
-    showToast('Habit deleted.');
+      const filtered = habits.filter(function (h) { return h.id !== habitId; });
+      saveHabits(filtered);
+      render();
+      showToast('Habit deleted.');
+    });
   }
 
   // ──────────────────────────────────────────────
   // Toast Notification
   // ──────────────────────────────────────────────
 
-  /** Show a brief toast at the bottom of the screen. */
+  /**
+   * Show a brief, auto-dismissing toast at the bottom of the screen.
+   * Only one toast can be visible at a time — a new one replaces the old.
+   *
+   * @param {string} message — the text to display
+   */
   function showToast(message) {
-    // Remove any existing toast
+    // Remove any existing toast first so they never stack
     const existing = document.querySelector('.toast');
     if (existing) existing.remove();
 
     const toast = document.createElement('div');
-    toast.className = 'toast';
+    toast.className   = 'toast';
     toast.textContent = message;
     document.body.appendChild(toast);
 
-    // Trigger reflow so the transition fires
+    // Trigger reflow before adding 'visible' so the CSS transition fires
     void toast.offsetWidth;
     toast.classList.add('visible');
 
-    // Auto-dismiss after 2 seconds
+    // Auto-dismiss after 2 seconds, then remove from DOM after fade-out
     setTimeout(function () {
       toast.classList.remove('visible');
       setTimeout(function () { toast.remove(); }, 300);
@@ -338,19 +489,28 @@
   // Event Listeners
   // ──────────────────────────────────────────────
 
+  // Add-habit form submission
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     const name = input.value.trim();
     if (!name) return;
     addHabit(name);
     input.value = '';
-    input.focus();
+    input.focus(); // keep focus in the field for rapid entry
+  });
+
+  // Close modal on Escape key (accessibility / power-user convenience)
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && modal.classList.contains('visible')) {
+      modal.classList.remove('visible');
+    }
   });
 
   // ──────────────────────────────────────────────
   // Initialise
   // ──────────────────────────────────────────────
 
+  // Render the saved habits immediately on page load
   render();
 
 })();

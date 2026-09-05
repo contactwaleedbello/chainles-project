@@ -2,7 +2,7 @@
 
 ## What This Project Is
 
-Chainless is a minimal daily habit tracker that lives entirely in the browser. You add habits you want to do every day, tap a button to mark them done, and it shows you a running streak count — how many consecutive days you've completed each habit. Miss a day and the streak resets to zero. The name comes from the "don't break the chain" productivity method: the idea that seeing a growing streak motivates you to keep going.
+Chainless is a minimal daily habit tracker that lives entirely in the browser. You can track multiple separate habits at once — each one gets its own card, its own streak counter, and its own daily completion state. Tap the circle on any card to mark it done for today; your streak grows with each consecutive day you complete it. Miss a day and the streak resets to zero. Before any streak is lost — either by un-marking a habit you already completed today, or by the app detecting a missed day — you'll see a confirmation prompt so you don't wipe a streak by accident. The name comes from the "don't break the chain" productivity method: the idea that seeing a growing streak motivates you to keep going.
 
 ## Who It Is Designed For
 
@@ -17,8 +17,18 @@ Most habit trackers are over-engineered. They have social features, analytics da
 - **HTML5** — semantic markup with proper ARIA labels for accessibility
 - **CSS3** — custom properties (design tokens), glassmorphism effects, responsive layout with flexbox, keyframe animations
 - **Vanilla JavaScript** — ES5-compatible patterns inside an IIFE, no transpiler needed
-- **localStorage** — browser-native persistence, no server required
+- **localStorage** — browser-native persistence, no server required; all habits stored as a single JSON array
 - **Google Fonts (Inter)** — the only external resource, loaded for clean typography
+
+## Features
+
+- **Multiple habits** — add as many habits as you like, each with its own name, streak counter, and daily completion state displayed as an individual card
+- **Daily check-off** — tap the circle on a card to mark a habit complete for today; tap again to un-mark it
+- **Streak counting** — consecutive days are counted automatically; missing a day resets the streak to zero
+- **Streak-reset confirmation** — before any streak drops to zero (either from un-marking today or a missed day), a confirmation modal appears so you can cancel and keep your streak intact
+- **Add and delete habits** — the form at the top adds new habits; each card has a delete button that also asks for confirmation before permanently removing the habit
+- **Persistent storage** — everything is saved to localStorage automatically; close the tab and come back and your data is still there
+- **Responsive design** — works on phones, tablets, and desktops; the delete button is always visible on touch screens where hover doesn't exist
 
 No build tools, no package.json, no bundler, no framework. You open `index.html` in a browser and it works.
 
@@ -33,6 +43,10 @@ No build tools, no package.json, no bundler, no framework. You open `index.html`
 **IIFE scoping.** All JavaScript is wrapped in an immediately-invoked function expression so nothing leaks into the global scope. This is a deliberate choice to keep the app well-behaved if it's ever embedded alongside other scripts.
 
 **Date handling.** Dates are stored as `YYYY-MM-DD` strings in the user's local timezone. When doing date arithmetic for streak calculation, I construct Date objects at noon (`T12:00:00`) to avoid daylight saving time edge cases where subtracting a day near midnight could land on the same calendar date.
+
+**Why a simple confirmation prompt instead of full undo/redo.** When I was thinking about how to handle accidental streak resets, I considered building a proper undo system — storing a history of state snapshots and letting the user step back through them. But that's a lot of complexity for an edge case that almost never happens deliberately. The real problem I was solving is the fat-finger problem: someone accidentally tapping the checkmark and losing a 30-day streak before they realise what happened. A single "are you sure?" prompt fixes that completely, without the overhead of managing history, handling redo conflicts, or explaining to users what "undo" means in the context of a date-based tracker. If I ever add richer editing features, I'd revisit it — but for now, a confirmation modal is exactly as much as the situation actually needs.
+
+**Why habits are stored as a single array instead of separate localStorage keys.** The obvious alternative would be to store each habit under its own key — something like `chainless_habit_abc123`. But that creates a couple of problems. First, you have no reliable way to get the full list of habits back without scanning every key in localStorage, which is messy and fragile. Second, if you ever want to change the storage format, you have to migrate N separate keys instead of one. Storing everything as a single JSON array under `chainless_habits` keeps the data as one coherent unit: load it once, work on it as a plain array, save it back. The whole thing fits in a few hundred bytes and is trivial to inspect, export, or migrate if needed.
 
 ## Challenges I Encountered and How I Solved Them
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Chainless — a minimal daily habit streak tracker. Add habits, mark them done, and watch your streaks grow." />
+  <meta name="description" content="Chainless — a minimal daily habit streak tracker. Track multiple habits, mark them done, and watch your streaks grow." />
   <title>Chainless — Habit Streak Tracker</title>
   <link rel="stylesheet" href="style.css" />
 
@@ -50,7 +50,7 @@
     <!-- Habit List -->
     <section class="habits-section" aria-label="Your habits">
       <div id="habits-list" class="habits-list">
-        <!-- Habits will be rendered here by JS -->
+        <!-- Habits are rendered here by JS -->
       </div>
 
       <!-- Empty State -->
@@ -67,6 +67,21 @@
   <footer class="app-footer">
     <p>Built with focus. No frameworks, no fuss.</p>
   </footer>
+
+  <!-- ===== Confirmation Modal =====
+       Used for streak-reset warnings and delete confirmations.
+       JS adds/removes the 'visible' class to show/hide it.
+       The backdrop (#confirm-modal itself) is click-dismissible.
+  -->
+  <div id="confirm-modal" class="modal-overlay" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-message">
+    <div class="modal-box">
+      <p id="confirm-modal-message" class="modal-message"></p>
+      <div class="modal-actions">
+        <button id="confirm-modal-no"  class="btn-modal btn-modal-cancel">Cancel</button>
+        <button id="confirm-modal-yes" class="btn-modal btn-modal-confirm">Yes, reset</button>
+      </div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>

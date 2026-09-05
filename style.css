@@ -425,6 +425,109 @@ body::before {
   border-top: 1px solid var(--border-subtle);
 }
 
+/* ---------- Confirmation Modal ---------- */
+
+/**
+ * Full-viewport translucent overlay. Hidden by default.
+ * JS adds the 'visible' class to reveal it.
+ * Clicking the overlay itself (not the box) dismisses with a cancel result.
+ */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-lg);
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--duration-normal) var(--ease-out);
+}
+
+.modal-overlay.visible {
+  opacity: 1;
+  pointer-events: all;
+}
+
+/* The white/glass card in the centre of the overlay */
+.modal-box {
+  width: 100%;
+  max-width: 360px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: var(--space-xl);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.50);
+  transform: translateY(12px) scale(0.97);
+  transition: transform var(--duration-normal) var(--ease-out);
+}
+
+.modal-overlay.visible .modal-box {
+  transform: translateY(0) scale(1);
+}
+
+.modal-message {
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.55;
+  margin-bottom: var(--space-lg);
+  text-align: center;
+}
+
+/* Row of action buttons inside the modal */
+.modal-actions {
+  display: flex;
+  gap: var(--space-sm);
+}
+
+.btn-modal {
+  flex: 1;
+  padding: var(--space-sm) var(--space-md);
+  font-family: var(--font-family);
+  font-size: 0.88rem;
+  font-weight: 600;
+  border: none;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-out),
+              box-shadow var(--duration-normal) var(--ease-out);
+}
+
+.btn-modal:hover {
+  transform: translateY(-1px);
+}
+
+.btn-modal:active {
+  transform: translateY(0);
+}
+
+/* Cancel button — subdued, secondary-looking */
+.btn-modal-cancel {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+}
+
+.btn-modal-cancel:hover {
+  background: rgba(255, 255, 255, 0.10);
+  color: var(--text-primary);
+}
+
+/* Confirm button — red, because it's a destructive action */
+.btn-modal-confirm {
+  background: var(--danger);
+  color: #fff;
+}
+
+.btn-modal-confirm:hover {
+  box-shadow: 0 4px 16px var(--danger-glow);
+}
+
 /* ---------- Confirmation Toast ---------- */
 .toast {
   position: fixed;
